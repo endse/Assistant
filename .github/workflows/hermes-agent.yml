@@ -1,0 +1,97 @@
+name: Nous Hermes Autonomous Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Prompt or research task for Hermes Agent"
+        required: true
+      telegram_chat_id:
+        description: "Optional Telegram chat ID reply target"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: research-repo-write
+  cancel-in-progress: false
+
+jobs:
+  hermes-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install research-agent
+        run: pip install -e .
+
+      - name: Install Hermes Agent & link skills (best-effort)
+        id: install_hermes
+        continue-on-error: true
+        run: |
+          mkdir -p "$HOME/.hermes/skills"
+          cp -R hermes/skills/* "$HOME/.hermes/skills/"
+          if [ ! -f "$HOME/.hermes/config.yaml" ]; then
+            cp hermes/config.yaml.example "$HOME/.hermes/config.yaml"
+          fi
+          curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run Hermes Agent (with automatic research-agent fallback)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HERMES_PROMPT: ${{ inputs.prompt }}
+          TG_CHAT: ${{ inputs.telegram_chat_id }}
+        run: |
+          mkdir -p reports/hermes
+          OUT_FILE="reports/hermes/hermes-$(date -u +%Y%m%d-%H%M%S).md"
+          PROMPT_FILE="$(mktemp)"
+          printf "%s\n" "$HERMES_PROMPT" > "$PROMPT_FILE"
+
+          if command -v hermes >/dev/null 2>&1 && { [ -n "$OPENROUTER_API_KEY" ] || [ -n "$GEMINI_API_KEY" ] || [ -n "$GROQ_API_KEY" ]; }; then
+            if hermes --yolo chat --query-file "$PROMPT_FILE" > "$OUT_FILE" 2>&1; then
+              echo "Hermes succeeded -> $OUT_FILE"
+              if [ -n "$TELEGRAM_BOT_TOKEN" ] && { [ -n "$TG_CHAT" ] || [ -n "$TELEGRAM_CHAT_ID" ]; }; then
+                SUMMARY="$(head -c 3500 "$OUT_FILE")"
+                ARGS=(--text "Hermes Agent Result:\n\n$SUMMARY" --file "$OUT_FILE")
+                if [ -n "$TG_CHAT" ]; then ARGS+=(--chat-id "$TG_CHAT"); fi
+                research-agent telegram-send "${ARGS[@]}"
+              fi
+              exit 0
+            fi
+          fi
+
+          echo "Falling back to research-agent deep-research pipeline..."
+          rm -f "$OUT_FILE"
+          ARGS=(deep-research --topic "$HERMES_PROMPT" --depth standard)
+          if [ -n "$TG_CHAT" ]; then ARGS+=(--telegram-chat-id "$TG_CHAT"); fi
+          research-agent "${ARGS[@]}"
+
+      - name: Commit Hermes outputs and Knowledge Base
+        run: |
+          git config user.name "research-agent[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/ digests/ knowledge_base/ README.md || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(hermes): save Hermes research output"
+            git pull --rebase origin "${{ github.ref_name }}" || true
+            git push
+          fi

@@ -1,0 +1,24 @@
+id: weekly-synthesis
+name: "Weekly AI & Science Research Synthesis"
+enabled: true
+cadence: weekly
+mode: weekly
+lookback_days: 7
+max_papers: 30
+max_news: 25
+deep_read_top_n: 0
+domains:
+  - frontier_ai_agents
+  - applied_ml_systems
+  - ai_safety_security
+  - cross_disciplinary_science
+notifiers:
+  - repo_archive
+  - github_issue
+  - telegram
+  - discord
+  - slack
+  - email
+prompt_instructions: >
+  Cluster the week's top papers and AI news into 3-5 overarching research trajectories.
+  Identify converging methods, benchmark breakthroughs, open-source releases, and key open problems.

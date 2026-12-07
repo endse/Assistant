@@ -1,0 +1,113 @@
+# Configurable Research Domains & Filtering Rules
+# Edit or add domains freely; pipelines score and tag items against these rules.
+
+defaults:
+  daily_paper_limit: 12
+  daily_news_limit: 15
+  deep_read_daily_top_n: 3
+  min_relevance_score: 1.5
+  lookback_days: 3
+
+domains:
+  frontier_ai_agents:
+    name: "Frontier AI, LLMs, Reasoning & Autonomous Agents"
+    enabled: true
+    arxiv_categories:
+      - "cs.AI"
+      - "cs.CL"
+      - "cs.LG"
+    openalex_queries:
+      - "large language model reasoning autonomous agents"
+      - "test-time compute scaling reinforcement learning LLM"
+    include_keywords:
+      - "large language model"
+      - "llm"
+      - "reasoning"
+      - "agent"
+      - "multi-agent"
+      - "tool use"
+      - "function calling"
+      - "test-time compute"
+      - "chain-of-thought"
+      - "reinforcement learning"
+      - "planning"
+      - "memory"
+      - "coding agent"
+      - "benchmark"
+    exclude_keywords:
+      - "stock price prediction"
+      - "cryptocurrency trading"
+
+  applied_ml_systems:
+    name: "Applied ML, Systems, Inference Optimization, RAG & Open-Source Models"
+    enabled: true
+    arxiv_categories:
+      - "cs.LG"
+      - "cs.IR"
+      - "cs.DC"
+    openalex_queries:
+      - "retrieval augmented generation vector search"
+      - "LLM inference quantization KV cache speculative decoding"
+    include_keywords:
+      - "inference"
+      - "quantization"
+      - "speculative decoding"
+      - "kv cache"
+      - "rag"
+      - "retrieval-augmented"
+      - "mixture of experts"
+      - "moe"
+      - "distillation"
+      - "fine-tuning"
+      - "lora"
+      - "open-weight"
+      - "open source"
+      - "vllm"
+      - "kernel"
+      - "evaluation"
+    exclude_keywords: []
+
+  ai_safety_security:
+    name: "AI Safety, Alignment, Interpretability & Security"
+    enabled: true
+    arxiv_categories:
+      - "cs.CR"
+      - "cs.AI"
+      - "cs.CY"
+    openalex_queries:
+      - "LLM alignment mechanistic interpretability prompt injection"
+    include_keywords:
+      - "alignment"
+      - "interpretability"
+      - "mechanistic"
+      - "safety"
+      - "red teaming"
+      - "jailbreak"
+      - "prompt injection"
+      - "guardrail"
+      - "hallucination"
+      - "watermarking"
+      - "evals"
+      - "security"
+    exclude_keywords: []
+
+  cross_disciplinary_science:
+    name: "Broader Science & Cross-Disciplinary Research (OpenAlex)"
+    enabled: true
+    arxiv_categories: []
+    openalex_queries:
+      - "AI for science protein folding drug discovery materials"
+      - "foundation models scientific discovery physics biology climate"
+    include_keywords:
+      - "protein"
+      - "molecular"
+      - "drug discovery"
+      - "materials"
+      - "scientific discovery"
+      - "simulation"
+      - "biology"
+      - "physics"
+      - "climate"
+      - "biotech"
+      - "clinical"
+    exclude_keywords: []

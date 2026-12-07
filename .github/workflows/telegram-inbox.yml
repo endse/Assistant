@@ -1,0 +1,70 @@
+name: Telegram Inbox Poller (Zero-Extra-Account Bridge)
+
+on:
+  schedule:
+    # Polls every 30 minutes when using Layer 2 (disable if using Layer 1 Cloudflare Worker webhook)
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        type: boolean
+        default: false
+      no_llm:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: research-repo-write
+  cancel-in-progress: false
+
+jobs:
+  poll-telegram:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install research-agent
+        run: pip install -e .
+
+      - name: Poll Telegram Inbox
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_ALLOWED_USER_ID: ${{ secrets.TELEGRAM_ALLOWED_USER_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          NO_LLM: ${{ inputs.no_llm }}
+        run: |
+          FLAGS=""
+          if [ "$DRY_RUN" = "true" ]; then FLAGS="$FLAGS --dry-run"; fi
+          if [ "$NO_LLM" = "true" ]; then FLAGS="$FLAGS --no-llm"; fi
+          research-agent telegram-poll $FLAGS
+
+      - name: Commit Telegram offset & any generated reports
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          git config user.name "research-agent[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .state/ digests/ reports/ knowledge_base/ README.md || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(telegram): process inbox commands"
+            git pull --rebase origin "${{ github.ref_name }}" || true
+            git push
+          fi

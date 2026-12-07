@@ -1,0 +1,73 @@
+# Academic, Full-Text & AI News Source Catalog
+
+academic:
+  arxiv:
+    enabled: true
+    max_results_per_query: 25
+    request_delay_sec: 3.1
+  huggingface_daily_papers:
+    enabled: true
+    limit: 30
+    min_upvotes: 0
+  semantic_scholar:
+    enabled: true
+    max_results_per_query: 15
+    snowball_references: 5
+    snowball_citations: 5
+  openalex:
+    enabled: true
+    max_results_per_query: 15
+
+fulltext:
+  enable_html_reader: true
+  enable_pdf_fallback: true
+  max_pdf_bytes: 15728640  # 15 MB
+  max_pdf_pages: 18
+  max_chars_per_paper: 28000
+
+news:
+  hacker_news:
+    enabled: true
+    min_points: 25
+    max_items: 25
+    queries:
+      - "LLM"
+      - "AI agent"
+      - "arXiv"
+      - "OpenAI"
+      - "Anthropic"
+      - "DeepMind"
+      - "open weights"
+      - "Hermes"
+  reddit:
+    enabled: true
+    graceful_skip: true
+    min_score: 0
+    subreddits:
+      - "MachineLearning"
+      - "LocalLLaMA"
+  rss_feeds:
+    - name: "OpenAI News"
+      url: "https://openai.com/news/rss.xml"
+      category: "lab_blog"
+    - name: "Google DeepMind Blog"
+      url: "https://deepmind.google/blog/rss.xml"
+      category: "lab_blog"
+    - name: "Hugging Face Blog"
+      url: "https://huggingface.co/blog/feed.xml"
+      category: "open_source"
+    - name: "MIT Technology Review AI"
+      url: "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+      category: "ai_news"
+    - name: "Simon Willison Weblog"
+      url: "https://simonwillison.net/atom/everything/"
+      category: "engineering"
+    - name: "Lil'Log (Lilian Weng)"
+      url: "https://lilianweng.github.io/index.xml"
+      category: "research_blog"
+    - name: "BAIR Blog"
+      url: "https://bair.berkeley.edu/blog/feed.xml"
+      category: "research_blog"
+    - name: "PyTorch Blog"
+      url: "https://pytorch.org/blog/feed.xml"
+      category: "systems"

@@ -1,0 +1,89 @@
+name: Daily AI Radar & Routines
+
+on:
+  schedule:
+    # 08:00 IST (02:30 UTC) daily — edit cron anytime
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+    inputs:
+      routine_id:
+        description: "Optional specific routine ID (leave blank to run all enabled daily routines)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry run without committing or notifying"
+        type: boolean
+        default: false
+      no_llm:
+        description: "Force zero-LLM extractive mode"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: research-repo-write
+  cancel-in-progress: false
+
+jobs:
+  daily-radar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install research-agent
+        run: pip install -e .
+
+      - name: Run daily radar / routines
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ROUTINE_ID: ${{ inputs.routine_id }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          NO_LLM: ${{ inputs.no_llm }}
+        run: |
+          FLAGS=""
+          if [ "$DRY_RUN" = "true" ]; then FLAGS="$FLAGS --dry-run"; fi
+          if [ "$NO_LLM" = "true" ]; then FLAGS="$FLAGS --no-llm"; fi
+          if [ -n "$ROUTINE_ID" ]; then
+            research-agent run-routine "$ROUTINE_ID" $FLAGS
+          else
+            research-agent run-cadence daily $FLAGS
+          fi
+
+      - name: Commit digests and Knowledge Base updates
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          git config user.name "research-agent[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add digests/ knowledge_base/ reports/ README.md || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(radar): update daily digest & knowledge base"
+            git pull --rebase origin "${{ github.ref_name }}" || true
+            git push
+          fi

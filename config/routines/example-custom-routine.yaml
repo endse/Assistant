@@ -1,0 +1,25 @@
+# Example Custom Routine — copy this file, set enabled: true, and push!
+# Any YAML file in config/routines/ is picked up automatically by `research-agent run-cadence`
+# and `research-agent run-routine <id>`.
+
+id: open-source-agents-watch
+name: "Open-Source Coding & Research Agents Deep Watch"
+enabled: false
+cadence: weekly
+mode: deep_research
+depth: standard
+lookback_days: 14
+max_papers: 8
+max_news: 10
+deep_read_top_n: 6
+topic: "Autonomous coding agents, tool use, memory architectures, and SWE benchmarks"
+domains:
+  - frontier_ai_agents
+  - applied_ml_systems
+notifiers:
+  - repo_archive
+  - telegram
+  - github_issue
+prompt_instructions: >
+  Prioritize reproducible open-source agent frameworks, long-horizon planning,
+  sandboxing/security, and evaluation benchmarks.

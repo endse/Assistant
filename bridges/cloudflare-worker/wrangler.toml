@@ -1,0 +1,13 @@
+name = "hermes-telegram-bridge"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_BRANCH = "main"
+
+# Set secrets via:
+#   npx wrangler secret put TELEGRAM_BOT_TOKEN
+#   npx wrangler secret put TELEGRAM_ALLOWED_USER_ID
+#   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+#   npx wrangler secret put GITHUB_TOKEN
+#   npx wrangler secret put GITHUB_REPO   # e.g. yourname/your-research-repo

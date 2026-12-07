@@ -1,0 +1,21 @@
+# Example Nous Research Hermes Agent config (~/.hermes/config.yaml)
+# Copy or link via scripts/setup_hermes.ps1 or scripts/setup_hermes.sh
+
+model:
+  provider: openrouter
+  default: openrouter/free
+  fallback_providers:
+    - provider: google
+      model: gemini-3.8-flash
+    - provider: groq
+      model: llama-3.3-70b-versatile
+
+skills:
+  external_dirs:
+    - "./hermes/skills"
+
+gateway:
+  telegram:
+    enabled: true
+    # Set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USERS in ~/.hermes/.env
+    respond_to_dms: true

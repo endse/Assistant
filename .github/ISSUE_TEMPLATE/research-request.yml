@@ -1,0 +1,39 @@
+name: Deep Research Request
+description: Launch the 7-stage Heavy Research Engine + Hermes Agent on any topic from GitHub or mobile.
+title: "[Research]: "
+labels: ["research-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit this issue (or keep the `research-request` label) to trigger `.github/workflows/deep-research.yml`.
+        The agent will acknowledge this issue, read full arXiv HTML/PDFs, synthesize a report, and post the results here & on Telegram!
+  - type: dropdown
+    id: depth
+    attributes:
+      label: Research Depth
+      description: Controls how many full papers are read and whether 1-hop citation snowballing runs.
+      options:
+        - standard
+        - quick
+        - deep
+    validations:
+      required: true
+  - type: input
+    id: max_papers
+    attributes:
+      label: Max Papers (optional)
+      description: Override default paper count for the selected depth (e.g., 6 or 12).
+      placeholder: "8"
+  - type: input
+    id: domains
+    attributes:
+      label: Domain Keys (optional, space-separated)
+      description: "Available: frontier_ai_agents applied_ml_systems ai_safety_security cross_disciplinary_science"
+      placeholder: "frontier_ai_agents applied_ml_systems"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Focus Questions / Context
+      description: Optional extra questions or keywords to guide the deep-research synthesis.
+      placeholder: "Compare test-time compute vs post-training RL on math and coding benchmarks."

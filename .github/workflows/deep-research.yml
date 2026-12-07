@@ -1,0 +1,163 @@
+name: Heavy Deep Research Engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Research topic or question"
+        required: true
+      depth:
+        description: "Depth preset"
+        type: choice
+        options:
+          - standard
+          - quick
+          - deep
+        default: standard
+      max_papers:
+        description: "Optional max papers override"
+        required: false
+        default: ""
+      domains:
+        description: "Optional space-separated domain keys"
+        required: false
+        default: ""
+      telegram_chat_id:
+        description: "Optional Telegram chat ID reply target"
+        required: false
+        default: ""
+      resume_run_id:
+        description: "Optional checkpoint run_id to resume"
+        required: false
+        default: ""
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: research-repo-write
+  cancel-in-progress: false
+
+jobs:
+  deep-research:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' && github.event.label.name == 'research-request')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install research-agent
+        run: pip install -e .
+
+      - name: Acknowledge triggering GitHub Issue
+        if: ${{ github.event_name == 'issues' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUM: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import os, httpx
+          url = f"https://api.github.com/repos/{os.environ['REPO']}/issues/{os.environ['ISSUE_NUM']}/comments"
+          httpx.post(
+              url,
+              headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json"},
+              json={"body": "Deep Research Agent started! Reading full papers, snowballing citations, and synthesizing report..."},
+              timeout=20.0,
+          )
+          PY
+
+      - name: Execute 7-stage Heavy Deep Research
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          INPUT_TOPIC: ${{ inputs.topic }}
+          INPUT_DEPTH: ${{ inputs.depth }}
+          INPUT_MAX_PAPERS: ${{ inputs.max_papers }}
+          INPUT_DOMAINS: ${{ inputs.domains }}
+          INPUT_TG_CHAT: ${{ inputs.telegram_chat_id }}
+          INPUT_RESUME: ${{ inputs.resume_run_id }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python - <<'PY'
+          import os, re, subprocess, sys
+
+          event = os.environ["EVENT_NAME"]
+          if event == "issues":
+              raw_title = os.environ.get("ISSUE_TITLE", "").strip()
+              topic = re.sub(r"^\[research\]:\s*", "", raw_title, flags=re.I).strip() or "AI research synthesis"
+              body = os.environ.get("ISSUE_BODY", "")
+              depth_match = re.search(r"### Research Depth\s*\n\s*(quick|standard|deep)", body, re.I)
+              depth = depth_match.group(1).lower() if depth_match else "standard"
+              max_match = re.search(r"### Max Papers[^\n]*\s*\n\s*(\d+)", body, re.I)
+              max_papers = max_match.group(1) if max_match else ""
+              dom_match = re.search(r"### Domain Keys[^\n]*\s*\n\s*([a-z0-9_ ]+)", body, re.I)
+              domains = dom_match.group(1).strip().split() if dom_match else []
+              issue_num = os.environ.get("ISSUE_NUMBER", "")
+              tg_chat = ""
+              resume = ""
+          else:
+              topic = os.environ["INPUT_TOPIC"]
+              depth = os.environ.get("INPUT_DEPTH") or "standard"
+              max_papers = os.environ.get("INPUT_MAX_PAPERS", "").strip()
+              domains = os.environ.get("INPUT_DOMAINS", "").split()
+              issue_num = ""
+              tg_chat = os.environ.get("INPUT_TG_CHAT", "").strip()
+              resume = os.environ.get("INPUT_RESUME", "").strip()
+
+          cmd = ["research-agent", "deep-research", "--topic", topic, "--depth", depth]
+          if max_papers:
+              cmd.extend(["--max-papers", max_papers])
+          if domains:
+              cmd.extend(["--domains", *domains])
+          if issue_num:
+              cmd.extend(["--issue-number", issue_num])
+          if tg_chat:
+              cmd.extend(["--telegram-chat-id", tg_chat])
+          if resume:
+              cmd.extend(["--resume", resume])
+
+          print("Running:", cmd)
+          sys.exit(subprocess.call(cmd))
+          PY
+
+      - name: Commit report and Knowledge Base updates
+        run: |
+          git config user.name "research-agent[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/ knowledge_base/ README.md || true
+          if ! git diff --cached --quiet; then
+            git commit -m "docs(research): publish deep research report"
+            git pull --rebase origin "${{ github.ref_name }}" || true
+            git push
+          fi

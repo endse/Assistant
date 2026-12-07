@@ -1,0 +1,25 @@
+id: daily-ai-radar
+name: "Daily AI Research Papers & News Radar"
+enabled: true
+cadence: daily
+mode: radar
+lookback_days: 3
+max_papers: 12
+max_news: 15
+deep_read_top_n: 3
+domains:
+  - frontier_ai_agents
+  - applied_ml_systems
+  - ai_safety_security
+  - cross_disciplinary_science
+notifiers:
+  - repo_archive
+  - github_issue
+  - telegram
+  - discord
+  - slack
+  - email
+prompt_instructions: >
+  Focus on genuinely novel architectures, agentic tool-use improvements, inference/efficiency
+  breakthroughs, and credible benchmark results. Highlight code/weight releases and real-world
+  engineering impact over hype.

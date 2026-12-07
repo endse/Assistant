@@ -1,0 +1,55 @@
+# Ordered Free Cloud LLM Provider Registry
+# Providers use OpenAI-compatible chat/completions endpoints.
+# The router automatically honors context budgets, pacing, and 429 cooldown failovers.
+
+providers:
+  - name: "gemini"
+    enabled: true
+    api_key_env: "GEMINI_API_KEY"
+    model_env_override: "GEMINI_MODEL"
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    models:
+      - "gemini-3.8-flash"
+      - "gemini-3.5-flash-lite"
+      - "gemini-4-hydrogen"
+    max_input_chars: 60000
+    max_output_tokens: 4096
+    rpm: 10
+    min_delay_sec: 4.0
+    cooldown_sec: 120
+    supports_long_context: true
+
+  - name: "groq"
+    enabled: true
+    api_key_env: "GROQ_API_KEY"
+    model_env_override: "GROQ_MODEL"
+    base_url: "https://api.groq.com/openai/v1/chat/completions"
+    models:
+      - "llama-3.3-70b-versatile"
+      - "openai/gpt-oss-120b"
+      - "qwen/qwen3.8-27b"
+      - "llama-3.1-8b-instant"
+    # Groq free tier enforces ~8,000 TPM; keep each call compact (~3,500 tokens max)
+    max_input_chars: 14000
+    max_output_tokens: 2048
+    rpm: 15
+    min_delay_sec: 4.0
+    cooldown_sec: 90
+    supports_long_context: false
+
+  - name: "openrouter"
+    enabled: true
+    api_key_env: "OPENROUTER_API_KEY"
+    model_env_override: "OPENROUTER_MODEL"
+    base_url: "https://openrouter.ai/api/v1/chat/completions"
+    models:
+      - "openrouter/free"
+    max_input_chars: 48000
+    max_output_tokens: 3072
+    rpm: 15
+    min_delay_sec: 4.0
+    cooldown_sec: 120
+    supports_long_context: true
+    extra_headers:
+      HTTP-Referer: "https://github.com/research-automation-agent"
+      X-Title: "Hermes Heavy Research Agent"
