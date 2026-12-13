@@ -16,7 +16,16 @@ A **$0/month**, GitHub Actions–first autonomous research and AI news agent pow
 <!-- DASHBOARD:START -->
 ## Research Dashboard
 
-*No automated digests archived yet. Run `research-agent daily` or trigger the **Daily AI Radar** GitHub Action to populate this dashboard.*
+- **Knowledge Base:** `0` papers (`0` deeply analyzed) | `0` news/articles | `0` checkpoints
+
+### Latest Daily Radars
+- *No daily digests yet.*
+
+### Heavy Deep-Research Reports
+- *No deep-research reports yet.*
+
+### Weekly Syntheses
+- [2026-W50](digests/weekly/2026-W50.md)
 <!-- DASHBOARD:END -->
 
 ## Quick Start
