@@ -108,6 +108,33 @@ class PoliteHttpClient:
             raise last_exc
         raise RuntimeError(f"Unexpected retry exit for {url}")
 
+    def get_capped(
+        self, url: str, max_bytes: int, **kwargs: Any
+    ) -> tuple[int, bytes | None, httpx.Headers]:
+        """Stream a GET, returning None content if the body exceeds max_bytes (never buffers more than the cap)."""
+        for attempt in range(self.max_retries + 1):
+            self._pace(url)
+            try:
+                with self._client.stream("GET", url, **kwargs) as resp:
+                    if resp.status_code in RETRYABLE_STATUS_CODES and attempt < self.max_retries:
+                        wait = min(25.0, (2.0**attempt) + random.uniform(0.2, 0.8))
+                        resp.read()
+                        self.sleep_fn(wait)
+                        continue
+                    chunks: list[bytes] = []
+                    total = 0
+                    for chunk in resp.iter_bytes():
+                        total += len(chunk)
+                        if total > max_bytes:
+                            return resp.status_code, None, resp.headers
+                        chunks.append(chunk)
+                    return resp.status_code, b"".join(chunks), resp.headers
+            except httpx.HTTPError:
+                if attempt >= self.max_retries:
+                    return 0, None, httpx.Headers()
+                self.sleep_fn(min(20.0, (1.5**attempt) + random.uniform(0.1, 0.5)))
+        return 0, None, httpx.Headers()
+
     def get(self, url: str, **kwargs: Any) -> httpx.Response:
         return self.request("GET", url, **kwargs)
 

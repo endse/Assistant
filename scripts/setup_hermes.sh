@@ -9,7 +9,8 @@ python3 -m pip install -e "$REPO_ROOT"
 
 echo "2. Installing Nous Research Hermes Agent (if not installed)..."
 if ! command -v hermes >/dev/null 2>&1; then
-  curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
+  # Never pipe a remote script straight into a shell. Download, inspect, then run it yourself:
+  echo "   Download https://hermes-agent.nousresearch.com/install.sh, review it, then run: bash install.sh"
 fi
 
 echo "3. Linking repo skills into $HERMES_HOME/skills..."

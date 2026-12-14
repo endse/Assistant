@@ -14,7 +14,6 @@ providers:
       - "gemini-4-hydrogen"
     max_input_chars: 60000
     max_output_tokens: 4096
-    rpm: 10
     min_delay_sec: 4.0
     cooldown_sec: 120
     supports_long_context: true
@@ -32,7 +31,6 @@ providers:
     # Groq free tier enforces ~8,000 TPM; keep each call compact (~3,500 tokens max)
     max_input_chars: 14000
     max_output_tokens: 2048
-    rpm: 15
     min_delay_sec: 4.0
     cooldown_sec: 90
     supports_long_context: false
@@ -46,7 +44,6 @@ providers:
       - "openrouter/free"
     max_input_chars: 48000
     max_output_tokens: 3072
-    rpm: 15
     min_delay_sec: 4.0
     cooldown_sec: 120
     supports_long_context: true

@@ -4,16 +4,12 @@ academic:
   arxiv:
     enabled: true
     max_results_per_query: 25
-    request_delay_sec: 3.1
   huggingface_daily_papers:
     enabled: true
     limit: 30
     min_upvotes: 0
   semantic_scholar:
     enabled: true
-    max_results_per_query: 15
-    snowball_references: 5
-    snowball_citations: 5
   openalex:
     enabled: true
     max_results_per_query: 15
@@ -41,8 +37,6 @@ news:
       - "Hermes"
   reddit:
     enabled: true
-    graceful_skip: true
-    min_score: 0
     subreddits:
       - "MachineLearning"
       - "LocalLLaMA"

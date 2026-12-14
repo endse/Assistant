@@ -8,7 +8,8 @@ python -m pip install -e $RepoRoot
 
 Write-Host "2. Installing Nous Research Hermes Agent (if not installed)..."
 if (-not (Get-Command hermes -ErrorAction SilentlyContinue)) {
-    iex (irm https://hermes-agent.nousresearch.com/install.ps1)
+    # Never iex a remote script blindly. Download, inspect, then run it yourself:
+    Write-Host "   Download https://hermes-agent.nousresearch.com/install.ps1, review it, then run: .\install.ps1"
 } else {
     Write-Host "   hermes already installed."
 }

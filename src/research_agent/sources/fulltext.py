@@ -44,7 +44,9 @@ def extract_arxiv_html_sections(html: str, max_chars: int = 28000) -> str:
         sec.decompose()
 
     chunks: list[str] = []
-    sections = soup.find_all(["section", "article"])
+    all_sections = soup.find_all(["section", "article"])
+    # Top-level only: a nested section's text is already inside its parent's text.
+    sections = [s for s in all_sections if not s.find_parent(["section", "article"])] or all_sections
     if sections:
         for sec in sections:
             heading_el = sec.find(["h1", "h2", "h3", "h4"])
@@ -131,21 +133,24 @@ class FullTextReader:
         """Return (full_text_or_abstract, source_kind) where source_kind is full_html|full_pdf|abstract."""
         if self.enable_html and paper.html_url:
             try:
-                resp = self.http.get(paper.html_url)
-                if resp.status_code == 200 and "<html" in resp.text.lower():
-                    extracted = extract_arxiv_html_sections(resp.text, max_chars=self.max_chars)
-                    if len(extracted) > max(400, len(paper.abstract) + 150):
-                        return extracted, "full_html"
+                cap = max(1_000_000, self.max_chars * 100)
+                status, content, _h = self.http.get_capped(paper.html_url, max_bytes=cap)
+                if status == 200 and content is not None:
+                    html = content.decode("utf-8", errors="ignore")
+                    if "<html" in html.lower():
+                        extracted = extract_arxiv_html_sections(html, max_chars=self.max_chars)
+                        if len(extracted) > max(400, len(paper.abstract) + 150):
+                            return extracted, "full_html"
             except Exception:
                 pass
 
         if self.enable_pdf and paper.pdf_url:
             try:
-                resp = self.http.get(paper.pdf_url)
-                if resp.status_code == 200 and len(resp.content) <= self.max_pdf_bytes:
-                    if resp.content[:4] == b"%PDF" or "pdf" in resp.headers.get("content-type", "").lower():
+                status, content, headers = self.http.get_capped(paper.pdf_url, max_bytes=self.max_pdf_bytes)
+                if status == 200 and content is not None:
+                    if content[:4] == b"%PDF" or "pdf" in headers.get("content-type", "").lower():
                         extracted = extract_pdf_text(
-                            resp.content, max_pages=self.max_pdf_pages, max_chars=self.max_chars
+                            content, max_pages=self.max_pdf_pages, max_chars=self.max_chars
                         )
                         if len(extracted) > max(300, len(paper.abstract) + 100):
                             return extracted, "full_pdf"
@@ -156,9 +161,10 @@ class FullTextReader:
 
     def read_web_url(self, url: str, max_chars: int = 10000) -> str:
         try:
-            resp = self.http.get(url)
-            if resp.status_code == 200:
-                return extract_web_article(resp.text, max_chars=max_chars)
+            cap = max(1_000_000, max_chars * 100)
+            status, content, _h = self.http.get_capped(url, max_bytes=cap)
+            if status == 200 and content is not None:
+                return extract_web_article(content.decode("utf-8", errors="ignore"), max_chars=max_chars)
         except Exception:
             pass
         return ""

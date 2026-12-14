@@ -41,7 +41,7 @@ class TelegramNotifier:
 
         url = f"{self.API_BASE}/bot{self.bot_token}/sendMessage"
         with httpx.Client(timeout=30.0, transport=self._transport) as client:
-            for chunk in chunk_text(text, 3900):
+            for chunk in chunk_text(text, 700):  # escaped worst case is 5x (& -> &amp;), stays under 4096
                 escaped = html.escape(chunk)
                 resp = client.post(
                     url,
