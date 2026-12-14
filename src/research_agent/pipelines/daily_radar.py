@@ -10,7 +10,7 @@ from research_agent.http_client import PoliteHttpClient
 from research_agent.kb.store import KnowledgeBaseStore
 from research_agent.llm.router import LLMRouter, ZeroLLMUnavailableError
 from research_agent.models import NewsItem, PaperDeepNotes, PaperRecord, ResearchReport
-from research_agent.notifiers.base import NotificationPayload
+from research_agent.notifiers.base import NotificationPayload, write_github_step_summary
 from research_agent.notifiers.dispatcher import NotificationDispatcher
 from research_agent.pipelines.scoring import score_news_item, score_paper
 from research_agent.sources.arxiv import ArxivClient
@@ -148,6 +148,7 @@ def run_daily_radar(
     max_news: int | None = None,
     deep_read_top_n: int | None = None,
     notifiers: list[str] | None = None,
+    telegram_chat_id: str | None = None,
     prompt_instructions: str = "",
     dry_run: bool = False,
     no_llm: bool = False,
@@ -305,8 +306,11 @@ def run_daily_radar(
             markdown_body=markdown_body,
             report_rel_path=rel_path,
             labels=["daily-digest"],
+            telegram_chat_id=telegram_chat_id,
         )
         notif.dispatch(payload, channels=notifiers, dry_run=dry_run)
+        if not dry_run:
+            write_github_step_summary(f"## {payload.title}\n\n{short_summary}")
 
         return ResearchReport(
             run_id=f"daily-{date_str}",

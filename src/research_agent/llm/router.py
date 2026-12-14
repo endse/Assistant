@@ -113,6 +113,47 @@ class LLMRouter:
     def has_available_provider(self) -> bool:
         return bool(self.configured_providers())
 
+    def effective_max_input_chars(self, prefer_long_context: bool = False) -> int:
+        """Return max_input_chars of the highest-priority currently healthy provider."""
+        ordered = self._ordered_providers(prefer_long_context=prefer_long_context)
+        if not ordered:
+            return 16000
+        return ordered[0].max_input_chars
+
+    def probe_providers(self) -> dict[str, str]:
+        """Perform a minimal live auth/connectivity check for configured providers."""
+        results: dict[str, str] = {}
+        for provider in self.providers:
+            if not provider.enabled:
+                results[provider.name] = "DISABLED"
+                continue
+            api_key = provider.resolve_api_key()
+            if not api_key:
+                results[provider.name] = f"NO_KEY ({provider.api_key_env})"
+                continue
+            models = provider.resolve_models()
+            model = models[0] if models else ""
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                **provider.extra_headers,
+            }
+            payload = {
+                "model": model,
+                "messages": [{"role": "user", "content": "Reply with OK"}],
+                "max_tokens": 8,
+                "temperature": 0.0,
+            }
+            try:
+                resp = self._client.post(provider.base_url, headers=headers, json=payload)
+                if resp.status_code == 200:
+                    results[provider.name] = f"OK ({model})"
+                else:
+                    results[provider.name] = f"FAIL (HTTP {resp.status_code})"
+            except httpx.HTTPError as exc:
+                results[provider.name] = f"ERROR ({exc})"
+        return results
+
     def _ordered_providers(self, prefer_long_context: bool) -> list[ProviderConfig]:
         now = self.clock_fn()
         configured = self.configured_providers()
@@ -248,7 +289,16 @@ class LLMRouter:
                 errors.append(f"{provider.name}/{model}: HTTP {resp.status_code} ({snippet})")
 
                 if resp.status_code in (401, 403, 429):
-                    self._cooldown_until[provider.name] = self.clock_fn() + provider.cooldown_sec
+                    cooldown = float(provider.cooldown_sec)
+                    if resp.status_code == 429:
+                        retry_after = resp.headers.get("Retry-After", "").strip()
+                        if retry_after:
+                            try:
+                                parsed_retry = float(retry_after)
+                                cooldown = max(5.0, min(300.0, parsed_retry))
+                            except ValueError:
+                                pass
+                    self._cooldown_until[provider.name] = self.clock_fn() + cooldown
                     break  # provider-wide issue -> fail over to next provider
                 if resp.status_code in (400, 404):
                     continue  # try next model on same provider

@@ -12,6 +12,7 @@ from research_agent.pipelines.weekly_synthesis import run_weekly_synthesis
 def execute_routine(
     cfg: AppConfig,
     routine: RoutineConfig,
+    telegram_chat_id: str | None = None,
     dry_run: bool = False,
     no_llm: bool = False,
 ) -> ResearchReport:
@@ -23,6 +24,7 @@ def execute_routine(
             max_papers=routine.max_papers,
             max_news=routine.max_news,
             notifiers=routine.notifiers,
+            telegram_chat_id=telegram_chat_id,
             prompt_instructions=routine.prompt_instructions,
             dry_run=dry_run,
             no_llm=no_llm,
@@ -35,6 +37,7 @@ def execute_routine(
             depth=routine.depth,
             max_papers=routine.max_papers,
             domain_keys=routine.domains or None,
+            telegram_chat_id=telegram_chat_id,
             prompt_instructions=routine.prompt_instructions,
             notifiers=routine.notifiers,
             dry_run=dry_run,
@@ -48,6 +51,7 @@ def execute_routine(
         max_news=routine.max_news,
         deep_read_top_n=routine.deep_read_top_n,
         notifiers=routine.notifiers,
+        telegram_chat_id=telegram_chat_id,
         prompt_instructions=routine.prompt_instructions,
         dry_run=dry_run,
         no_llm=no_llm,
@@ -57,6 +61,7 @@ def execute_routine(
 def run_routine(
     cfg: AppConfig,
     routine_id: str,
+    telegram_chat_id: str | None = None,
     dry_run: bool = False,
     no_llm: bool = False,
 ) -> ResearchReport:
@@ -65,7 +70,13 @@ def run_routine(
     if not routine:
         available = ", ".join(sorted(cfg.routines.keys())) or "none"
         raise KeyError(f"Routine '{routine_id}' not found. Available: {available}")
-    return execute_routine(cfg, routine, dry_run=dry_run, no_llm=no_llm)
+    return execute_routine(
+        cfg,
+        routine,
+        telegram_chat_id=telegram_chat_id,
+        dry_run=dry_run,
+        no_llm=no_llm,
+    )
 
 
 def run_cadence(

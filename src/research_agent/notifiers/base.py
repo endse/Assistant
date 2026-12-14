@@ -2,9 +2,24 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
+
+
+def write_github_step_summary(markdown_text: str) -> None:
+    """Append Markdown summary to $GITHUB_STEP_SUMMARY when running in GitHub Actions."""
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if not summary_path:
+        return
+    try:
+        path = Path(summary_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(markdown_text.rstrip() + "\n\n")
+    except OSError:
+        pass
 
 
 @dataclass

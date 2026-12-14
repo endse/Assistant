@@ -9,7 +9,12 @@ from urllib.parse import urlencode
 
 from research_agent.http_client import PoliteHttpClient
 from research_agent.models import PaperRecord
-from research_agent.sources.dedup import canonical_paper_id, extract_code_urls, normalize_arxiv_id
+from research_agent.sources.dedup import (
+    canonical_paper_id,
+    extract_code_urls,
+    normalize_arxiv_id,
+    normalize_title,
+)
 
 
 def reconstruct_abstract(inverted_index: dict[str, list[int]] | None) -> str:
@@ -70,8 +75,108 @@ class OpenAlexClient:
                 records.append(rec)
         return records
 
+    def snowball_citations(
+        self,
+        paper: PaperRecord,
+        max_references: int = 5,
+        max_citations: int = 5,
+    ) -> list[PaperRecord]:
+        """Fetch 1-hop top cited references & citing works via OpenAlex."""
+        seed_work: dict[str, Any] | None = None
+        short_id = ""
+        if paper.openalex_id:
+            short_id = paper.openalex_id.rstrip("/").split("/")[-1]
+            params = {"api_key": self.api_key} if self.api_key else {}
+            resp = self.http.get(f"{self.BASE_URL}/{short_id}" + (f"?{urlencode(params)}" if params else ""))
+            if resp.status_code == 200:
+                try:
+                    seed_work = resp.json()
+                except ValueError:
+                    seed_work = None
+
+        if seed_work is None and paper.doi:
+            clean_doi = paper.doi.strip().lower()
+            params = {"api_key": self.api_key} if self.api_key else {}
+            resp = self.http.get(
+                f"{self.BASE_URL}/https://doi.org/{clean_doi}" + (f"?{urlencode(params)}" if params else "")
+            )
+            if resp.status_code == 200:
+                try:
+                    seed_work = resp.json()
+                    short_id = str(seed_work.get("id") or "").rstrip("/").split("/")[-1]
+                except ValueError:
+                    seed_work = None
+
+        if seed_work is None and paper.title:
+            params: dict[str, Any] = {"search": paper.title, "per-page": 5}
+            if self.api_key:
+                params["api_key"] = self.api_key
+            resp = self.http.get(f"{self.BASE_URL}?{urlencode(params)}")
+            if resp.status_code == 200:
+                try:
+                    results = resp.json().get("results", []) or []
+                    # Exact normalized-title match only: results[0] may be a different paper.
+                    match = next(
+                        (r for r in results if normalize_title(str(r.get("title") or "")) == normalize_title(paper.title)),
+                        None,
+                    )
+                    if match:
+                        seed_work = match
+                        short_id = str(seed_work.get("id") or "").rstrip("/").split("/")[-1]
+                except ValueError:
+                    seed_work = None
+
+        if not short_id:
+            return []
+
+        collected: list[PaperRecord] = []
+
+        if max_references > 0 and isinstance(seed_work, dict):
+            ref_ids = [
+                str(r).rstrip("/").split("/")[-1]
+                for r in (seed_work.get("referenced_works") or [])[: max_references * 2]
+                if r
+            ]
+            if ref_ids:
+                params = {
+                    "filter": f"openalex:{'|'.join(ref_ids[:15])}",
+                    "sort": "cited_by_count:desc",
+                    "per-page": max_references,
+                }
+                if self.api_key:
+                    params["api_key"] = self.api_key
+                resp = self.http.get(f"{self.BASE_URL}?{urlencode(params)}")
+                if resp.status_code == 200:
+                    try:
+                        for w in resp.json().get("results", []) or []:
+                            rec = self._to_record(w, source_tag="openalex_references")
+                            if rec:
+                                collected.append(rec)
+                    except ValueError:
+                        pass
+
+        if max_citations > 0:
+            params = {
+                "filter": f"cites:{short_id}",
+                "sort": "cited_by_count:desc",
+                "per-page": max_citations,
+            }
+            if self.api_key:
+                params["api_key"] = self.api_key
+            resp = self.http.get(f"{self.BASE_URL}?{urlencode(params)}")
+            if resp.status_code == 200:
+                try:
+                    for w in resp.json().get("results", []) or []:
+                        rec = self._to_record(w, source_tag="openalex_citations")
+                        if rec:
+                            collected.append(rec)
+                except ValueError:
+                    pass
+
+        return collected
+
     @staticmethod
-    def _to_record(work: dict[str, Any]) -> PaperRecord | None:
+    def _to_record(work: dict[str, Any], source_tag: str = "openalex") -> PaperRecord | None:
         title = " ".join(str(work.get("title") or "").split())
         if not title:
             return None
@@ -113,7 +218,7 @@ class OpenAlexClient:
             abstract=abstract,
             published_date=str(work.get("publication_date") or "")[:10],
             venue=venue,
-            sources=["openalex"],
+            sources=[source_tag],
             url=landing,
             pdf_url=pdf_url,
             html_url=html_url,

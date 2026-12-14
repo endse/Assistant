@@ -17,8 +17,8 @@ Cloudflare Workers Free Plan gives **100,000 requests/day** at \$0/month, making
    npx wrangler secret put GITHUB_TOKEN              # fine-grained PAT with Actions: Read & Write
    npx wrangler secret put GITHUB_REPO               # e.g. yourname/research-agent
    ```
-4. Register the webhook with Telegram using the helper script from the repo root:
+4. Register the webhook and native Telegram `/` command autocomplete menu using the helper script from the repo root:
    ```bash
    python scripts/setup_telegram_webhook.py --webhook-url https://<your-worker>.workers.dev
    ```
-5. Message your bot on Telegram: `/research multi-agent memory architectures` or `/hermes find today's top inference papers`.
+5. Message your bot on Telegram: `/research multi-agent memory architectures`, `/hermes find today's top inference papers`, `/search RAG`, `/status`, or `/routines`.

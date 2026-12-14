@@ -224,3 +224,53 @@ def test_news_collector_rss_and_hn():
     )
     assert len(items) == 2
     assert any(i.source == "Hacker News" and i.score == 320 for i in items)
+
+
+def test_openalex_citation_snowballing():
+    def handler(request: httpx.Request) -> httpx.Response:
+        u = str(request.url)
+        if u.endswith("/W100"):
+            return httpx.Response(
+                200,
+                json={
+                    "id": "https://openalex.org/W100",
+                    "title": "Seed Paper",
+                    "referenced_works": ["https://openalex.org/W200"],
+                },
+            )
+        if "filter=openalex%3AW200" in u or "filter=openalex:W200" in u:
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "id": "https://openalex.org/W200",
+                            "title": "Referenced Foundation Paper",
+                            "publication_date": "2024-05-01",
+                            "cited_by_count": 400,
+                        }
+                    ]
+                },
+            )
+        if "cites%3AW100" in u or "cites:W100" in u:
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "id": "https://openalex.org/W300",
+                            "title": "Follow-Up Citing Paper",
+                            "publication_date": "2026-10-01",
+                            "cited_by_count": 15,
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    http = PoliteHttpClient(transport=httpx.MockTransport(handler), enforce_rate_limits=False)
+    oa = OpenAlexClient(http)
+    seed = PaperRecord(canonical_id="title:seed", title="Seed Paper", openalex_id="https://openalex.org/W100")
+    snowballed = oa.snowball_citations(seed, max_references=3, max_citations=3)
+    titles = {p.title for p in snowballed}
+    assert titles == {"Referenced Foundation Paper", "Follow-Up Citing Paper"}

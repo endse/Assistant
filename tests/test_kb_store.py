@@ -67,3 +67,34 @@ def test_kb_upsert_fts5_search_and_checkpoints(tmp_path):
     loaded = store.load_checkpoint("deep-test-run")
     assert loaded is not None
     assert loaded["completed_ids"] == ["arxiv:2601.00001"]
+
+
+def test_kb_export_bibtex_markdown_json(tmp_path):
+    from research_agent.kb.export import export_kb
+
+    store = KnowledgeBaseStore(tmp_path)
+    p1 = PaperRecord(
+        canonical_id="arxiv:2601.00001",
+        arxiv_id="2601.00001",
+        title="Test-Time Compute Scaling",
+        authors=["Alice Smith", "Bob Jones"],
+        abstract="We evaluate tree search for reasoning.",
+        published_date="2026-12-05",
+        sources=["arxiv"],
+        url="https://arxiv.org/abs/2601.00001",
+        categories=["cs.AI"],
+        relevance_score=9.0,
+    )
+    store.upsert_papers([p1], write_notes=False)
+
+    bib = export_kb(store, fmt="bibtex")
+    assert "@article{smith2026test," in bib
+    assert "eprint = {2601.00001}" in bib
+    assert "archivePrefix = {arXiv}" in bib
+
+    md = export_kb(store, fmt="markdown")
+    assert "# Knowledge Base Export (1 papers)" in md
+    assert "Test-Time Compute Scaling" in md
+
+    js = export_kb(store, fmt="json")
+    assert '"canonical_id": "arxiv:2601.00001"' in js

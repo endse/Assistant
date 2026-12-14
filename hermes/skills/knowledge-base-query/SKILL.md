@@ -24,7 +24,11 @@ Use this skill whenever the user asks about previously analyzed papers, wants to
    ```bash
    research-agent kb search "<keywords>" --limit 10
    ```
-3. For detailed methodology/results of any hit, read its corresponding Markdown note in `knowledge_base/papers/`.
+3. Export citations in BibTeX, Markdown, or JSON whenever needed:
+   ```bash
+   research-agent kb export --format bibtex --out references.bib
+   ```
+4. For detailed methodology/results of any hit, read its corresponding Markdown note in `knowledge_base/papers/`.
 
 ## Verification
 Ensure returned citations match actual entries in `knowledge_base/papers.jsonl`.

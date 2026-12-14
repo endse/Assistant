@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -17,8 +18,14 @@ def _safe_filename(canonical_id: str) -> str:
     return re.sub(r"[^a-zA-Z0-9._-]+", "_", canonical_id).strip("_")[:120]
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def _sanitize_fts_query(query: str) -> str:
-    tokens = re.findall(r"[a-zA-Z0-9]{2,}", query)
+    tokens = re.findall(r"[a-zA-Z0-9_+#.\-]{1,}", query.lower())
     if not tokens:
         return ""
     return " OR ".join(f'"{t}"' for t in tokens[:12])
@@ -50,8 +57,10 @@ class KnowledgeBaseStore:
         for line in self.papers_jsonl.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
-            data = json.loads(line)
-            rec = PaperRecord.from_dict(data)
+            try:
+                rec = PaperRecord.from_dict(json.loads(line))
+            except (ValueError, KeyError, TypeError):
+                continue  # skip corrupt line (truncated write / bad merge), keep the rest usable
             papers[rec.canonical_id] = rec
         return papers
 
@@ -61,7 +70,7 @@ class KnowledgeBaseStore:
             json.dumps(papers[cid].to_dict(), ensure_ascii=False)
             for cid in sorted(papers.keys())
         ]
-        self.papers_jsonl.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        _atomic_write_text(self.papers_jsonl, "\n".join(lines) + ("\n" if lines else ""))
 
     def load_all_articles(self) -> dict[str, NewsItem]:
         if not self.articles_jsonl.exists():
@@ -70,8 +79,10 @@ class KnowledgeBaseStore:
         for line in self.articles_jsonl.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
-            data = json.loads(line)
-            item = NewsItem.from_dict(data)
+            try:
+                item = NewsItem.from_dict(json.loads(line))
+            except (ValueError, KeyError, TypeError):
+                continue
             articles[item.canonical_id] = item
         return articles
 
@@ -81,7 +92,7 @@ class KnowledgeBaseStore:
             json.dumps(articles[cid].to_dict(), ensure_ascii=False)
             for cid in sorted(articles.keys())
         ]
-        self.articles_jsonl.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        _atomic_write_text(self.articles_jsonl, "\n".join(lines) + ("\n" if lines else ""))
 
     def upsert_papers(self, incoming: list[PaperRecord], write_notes: bool = True) -> int:
         """Upsert paper records into JSONL, optionally write Markdown notes, and rebuild FTS5."""
@@ -173,7 +184,7 @@ class KnowledgeBaseStore:
         else:
             lines.extend(["", "## Abstract", paper.abstract])
 
-        note_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+        _atomic_write_text(note_path, "\n".join(lines).rstrip() + "\n")
         return note_path
 
     def get_paper(self, canonical_id: str) -> PaperRecord | None:
@@ -229,7 +240,11 @@ class KnowledgeBaseStore:
         papers = self.load_all_papers()
         if not papers:
             return []
-        if not self.sqlite_path.exists():
+        stale = not self.sqlite_path.exists() or (
+            self.papers_jsonl.exists()
+            and self.papers_jsonl.stat().st_mtime > self.sqlite_path.stat().st_mtime
+        )
+        if stale:
             self.rebuild_index(papers)
 
         fts_query = _sanitize_fts_query(query)
@@ -282,8 +297,12 @@ class KnowledgeBaseStore:
     def save_checkpoint(self, run_id: str, state: dict[str, Any]) -> Path:
         self.ensure_dirs()
         path = self.checkpoints_dir / f"{_safe_filename(run_id)}.json"
-        path.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+        _atomic_write_text(path, json.dumps(state, indent=2, ensure_ascii=False))
         return path
+
+    def delete_checkpoint(self, run_id: str) -> None:
+        path = self.checkpoints_dir / f"{_safe_filename(run_id)}.json"
+        path.unlink(missing_ok=True)
 
     def load_checkpoint(self, run_id: str) -> dict[str, Any] | None:
         path = self.checkpoints_dir / f"{_safe_filename(run_id)}.json"

@@ -9,7 +9,7 @@ from research_agent.config import AppConfig
 from research_agent.kb.store import KnowledgeBaseStore
 from research_agent.llm.router import LLMRouter, ZeroLLMUnavailableError
 from research_agent.models import ResearchReport
-from research_agent.notifiers.base import NotificationPayload
+from research_agent.notifiers.base import NotificationPayload, write_github_step_summary
 from research_agent.notifiers.dispatcher import NotificationDispatcher
 
 
@@ -19,6 +19,7 @@ def run_weekly_synthesis(
     max_papers: int = 30,
     max_news: int = 25,
     notifiers: list[str] | None = None,
+    telegram_chat_id: str | None = None,
     prompt_instructions: str = "",
     llm: LLMRouter | None = None,
     kb: KnowledgeBaseStore | None = None,
@@ -111,8 +112,11 @@ def run_weekly_synthesis(
             markdown_body=markdown_body,
             report_rel_path=rel_path,
             labels=["weekly-synthesis"],
+            telegram_chat_id=telegram_chat_id,
         )
         notif.dispatch(payload, channels=notifiers, dry_run=dry_run)
+        if not dry_run:
+            write_github_step_summary(f"## {payload.title}\n\n{payload.short_summary}")
 
         return ResearchReport(
             run_id=f"weekly-{week_id}",

@@ -7,8 +7,12 @@ import os
 import sys
 from pathlib import Path
 
+import httpx
+
 from research_agent.config import AppConfig, load_config
+from research_agent.kb.export import export_kb
 from research_agent.kb.store import KnowledgeBaseStore
+from research_agent.llm.router import LLMRouter
 from research_agent.notifiers.email_notifier import EmailNotifier
 from research_agent.notifiers.github_issue import GitHubIssueNotifier
 from research_agent.notifiers.telegram import TelegramNotifier
@@ -86,13 +90,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p_kb_search.add_argument("query", help="Search keywords.")
     p_kb_search.add_argument("--limit", type=int, default=10)
     kb_sub.add_parser("stats", help="Show Knowledge Base statistics.")
+    p_kb_export = kb_sub.add_parser("export", help="Export Knowledge Base papers to BibTeX, Markdown, or JSON.")
+    p_kb_export.add_argument("--format", choices=["bibtex", "markdown", "json"], default="bibtex")
+    p_kb_export.add_argument("--limit", type=int, default=None)
+    p_kb_export.add_argument("--out", default="", help="Optional output file path (prints to stdout if omitted).")
 
     # doctor
-    sub.add_parser("doctor", help="Validate YAML configs and check active providers/notifiers.")
+    p_doctor = sub.add_parser("doctor", help="Validate YAML configs and check active providers/notifiers.")
+    p_doctor.add_argument("--live", action="store_true", help="Probe configured LLM, Telegram, and GitHub APIs live.")
     return parser
 
 
-def _run_doctor(cfg: AppConfig) -> int:
+def _run_doctor(cfg: AppConfig, live: bool = False) -> int:
     print(f"Workspace root: {cfg.root_dir}")
     print(f"Domains loaded: {len(cfg.domains)} ({sum(1 for d in cfg.domains.values() if d.enabled)} enabled)")
     print(f"Routines loaded: {len(cfg.routines)} ({sum(1 for r in cfg.routines.values() if r.enabled)} enabled)")
@@ -124,6 +133,42 @@ def _run_doctor(cfg: AppConfig) -> int:
 
     kb_stats = KnowledgeBaseStore(cfg.root_dir).stats()
     print(f"\nKnowledge Base: {kb_stats}")
+
+    if live:
+        print("\nLive API Probes:")
+        with LLMRouter(cfg.providers) as router:
+            for name, probe_status in router.probe_providers().items():
+                print(f"  - LLM/{name}: {probe_status}")
+
+        tg = TelegramNotifier()
+        if tg.bot_token:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.get(f"https://api.telegram.org/bot{tg.bot_token}/getMe")
+                    ok = resp.status_code == 200 and resp.json().get("ok")
+                    uname = (resp.json().get("result") or {}).get("username", "") if ok else ""
+                    print(f"  - Telegram getMe: {'OK (@' + uname + ')' if ok else f'FAIL (HTTP {resp.status_code})'}")
+            except Exception as exc:
+                print(f"  - Telegram getMe: ERROR ({exc})")
+        else:
+            print("  - Telegram getMe: SKIPPED (TELEGRAM_BOT_TOKEN not set)")
+
+        gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
+        gh_repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+        if gh_tok:
+            try:
+                target = f"https://api.github.com/repos/{gh_repo}" if gh_repo else "https://api.github.com/user"
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.get(
+                        target,
+                        headers={"Authorization": f"Bearer {gh_tok}", "Accept": "application/vnd.github+json"},
+                    )
+                    print(f"  - GitHub API: {'OK' if resp.status_code == 200 else f'FAIL (HTTP {resp.status_code})'}")
+            except Exception as exc:
+                print(f"  - GitHub API: ERROR ({exc})")
+        else:
+            print("  - GitHub API: SKIPPED (GITHUB_TOKEN not set)")
+
     return 0
 
 
@@ -133,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(Path(args.root))
 
     if args.command == "doctor":
-        return _run_doctor(cfg)
+        return _run_doctor(cfg, live=args.live)
 
     if args.command == "daily":
         if args.routine:
@@ -206,6 +251,16 @@ def main(argv: list[str] | None = None) -> int:
                 print("No matching papers in Knowledge Base.")
             for idx, p in enumerate(hits, start=1):
                 print(f"[{idx}] {p.title} ({p.canonical_id}) — {p.url}")
+            return 0
+        if args.kb_cmd == "export":
+            exported = export_kb(kb, fmt=args.format, limit=args.limit)
+            if args.out:
+                out_path = Path(args.out)
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(exported, encoding="utf-8")
+                print(f"Exported Knowledge Base ({args.format}) -> {out_path}")
+            else:
+                print(exported, end="")
             return 0
 
     return 1

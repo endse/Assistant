@@ -113,3 +113,46 @@ def test_zero_llm_unavailable_when_no_keys(monkeypatch):
     assert router.has_available_provider() is False
     with pytest.raises(ZeroLLMUnavailableError):
         router.complete_text("sys", "usr")
+
+
+def test_retry_after_cooldown_probe_and_custom_provider(tmp_path, monkeypatch):
+    import shutil
+    from pathlib import Path
+
+    from research_agent.config import load_config
+
+    repo_root = Path(__file__).resolve().parents[1]
+    shutil.copytree(repo_root / "config", tmp_path / "config")
+    monkeypatch.setenv("CUSTOM_LLM_BASE_URL", "https://custom.test/v1/chat/completions")
+    monkeypatch.setenv("CUSTOM_LLM_API_KEY", "custom-secret")
+    monkeypatch.setenv("CUSTOM_LLM_MODEL", "custom-70b")
+    monkeypatch.setenv("CUSTOM_LLM_MAX_CHARS", "36000")
+
+    cfg = load_config(tmp_path)
+    custom = [p for p in cfg.providers if p.name == "custom"]
+    assert len(custom) == 1
+    assert custom[0].resolve_models() == ["custom-70b"]
+    assert custom[0].supports_long_context is True
+
+    monkeypatch.setenv("TEST_GEMINI_KEY", "g-key")
+    monkeypatch.setenv("TEST_GROQ_KEY", "q-key")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "gemini.test":
+            return httpx.Response(429, headers={"Retry-After": "12"}, json={"error": "slow down"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    now_val = 100.0
+    router = LLMRouter(
+        _providers()[:2],
+        transport=httpx.MockTransport(handler),
+        clock_fn=lambda: now_val,
+    )
+    resp = router.complete_text("sys", "hi")
+    assert resp.provider == "groq"
+    assert router._cooldown_until["gemini"] == 112.0
+    assert router.effective_max_input_chars(prefer_long_context=True) == 1000
+
+    probes = router.probe_providers()
+    assert probes["gemini"] == "FAIL (HTTP 429)"
+    assert probes["groq"] == "OK (llama-3.3-70b-versatile)"

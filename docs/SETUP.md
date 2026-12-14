@@ -20,7 +20,26 @@ This guide walks you through deploying the **Hermes-Powered Heavy Research & AI 
 
 ---
 
-## 2. Get Free Cloud LLM API Keys (No Credit Card Required)
+## 2. Quick Setup Wizard (Recommended)
+
+Configure `.env`, auto-detect your Telegram User/Chat ID (without needing `@userinfobot`), and push all secrets straight to GitHub Actions in one flow:
+
+```bash
+python scripts/setup_wizard.py
+# Or auto-detect Telegram ID after messaging your bot once:
+python scripts/setup_wizard.py --detect-telegram-id
+# Sync all non-empty keys from .env to GitHub Secrets (requires GitHub CLI `gh`):
+python scripts/setup_wizard.py --sync-gh-secrets
+```
+
+Check live API & secret health anytime with:
+```bash
+research-agent doctor --live
+```
+
+---
+
+## 3. Get Free Cloud LLM API Keys (No Credit Card Required)
 
 The LLM Router tries providers in order and automatically fails over on HTTP `429` or quota exhaustion. Setting **at least 2 keys** makes heavy research virtually unbreakable:
 
@@ -55,8 +74,8 @@ Every digest and deep-research run will now automatically deliver both an **exec
 #### Option 1 (Recommended — Instant 24/7, \$0/mo): Cloudflare Worker Bridge
 1. Install Node.js & Wrangler, or deploy from [bridges/cloudflare-worker/](../bridges/cloudflare-worker/README.md).
 2. Set Worker secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_ID`, `TELEGRAM_WEBHOOK_SECRET`, `GITHUB_TOKEN`, `GITHUB_REPO`).
-3. Run `python scripts/setup_telegram_webhook.py` to register the webhook.
-4. Send `/research test-time compute`, `/hermes find new multi-agent papers`, `/daily`, or `/search RAG` in Telegram — GitHub Actions starts within ~2 seconds and delivers the full `.md` report back to Telegram!
+3. Run `python scripts/setup_telegram_webhook.py --webhook-url https://<your-worker>.workers.dev` to register both the webhook and the native Telegram `/` command menu.
+4. Send `/research test-time compute`, `/hermes find new multi-agent papers`, `/search RAG`, `/status`, `/routines`, or `/daily` in Telegram! (`/search`, `/status`, and `/routines` respond in `<500ms` directly from the Cloudflare Worker; heavy runs dispatch GitHub Actions and deliver the `.md` report back to Telegram.)
 
 #### Option 2 (Zero Extra Accounts): GitHub Actions Telegram Inbox Poller
 - Already included in `.github/workflows/telegram-inbox.yml`!
