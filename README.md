@@ -25,6 +25,7 @@ A **$0/month**, GitHub Actions–first autonomous research and AI news agent pow
 - *No deep-research reports yet.*
 
 ### Weekly Syntheses
+- [2026-W51](digests/weekly/2026-W51.md)
 - [2026-W50](digests/weekly/2026-W50.md)
 <!-- DASHBOARD:END -->
 
